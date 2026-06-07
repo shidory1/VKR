@@ -1,0 +1,845 @@
+\section{Рабочий проект}
+
+\subsection{Общая характеристика рабочего проекта}
+
+В рамках рабочего проекта была реализована программно-информационная система генерации изображений на основе условной архитектуры WGAN-GP. Разработанная система объединяет подсистему обучения нейронной сети, подсистему генерации изображений, серверную часть с REST API, клиентский веб-интерфейс и базу данных для хранения результатов обучения и истории генераций.
+
+Основное назначение системы заключается в предоставлении пользователю возможности генерировать изображения выбранной категории на основе обученной нейросетевой модели. В качестве категорий изображений используются классы природных сцен: forest, mountain, sea, glacier. Пользователь может задавать параметры генерации, выбирать контрольную точку модели, просматривать историю генераций и анализировать этапы обучения модели.
+
+Разработанное программное средство включает следующие основные компоненты:
+\begin{itemize}
+	\item модуль обучения conditional WGAN-GP;
+	\item модуль нейросетевой модели, включающий генератор и критик;
+	\item модуль вычисления метрик качества генерации;
+	\item модуль генерации изображений;
+	\item модуль обработки датасета;
+	\item модуль работы с базой данных;
+	\item модуль REST API;
+	\item клиентскую часть веб-приложения.
+\end{itemize}
+
+Структурно система построена по клиент-серверной архитектуре. Клиентская часть выполняет отображение пользовательского интерфейса и отправляет HTTP-запросы к серверу. Серверная часть обрабатывает запросы, взаимодействует с моделью генерации и базой данных, а также возвращает результаты генерации и сведения о ходе обучения.
+
+\subsection{Структура программной системы}
+
+Архитектура программной системы представлена следующими уровнями:
+\begin{itemize}
+	\item уровень представления --- HTML-, CSS- и JavaScript-файлы, обеспечивающие пользовательский интерфейс;
+	\item уровень API --- маршруты FastAPI для генерации изображений, получения checkpoint'ов, истории генераций и статуса датасета;
+	\item сервисный уровень --- сервис генерации изображений, отвечающий за загрузку модели, подготовку латентного вектора, генерацию и постобработку результата;
+	\item уровень машинного обучения --- реализация генератора, критика, цикла обучения WGAN-GP и расчёта метрик;
+	\item уровень хранения данных --- база данных PostgreSQL и ORM-модели SQLAlchemy.
+\end{itemize}
+
+Такое разделение позволяет независимо изменять интерфейс, серверную логику, модель машинного обучения и структуру хранения данных.
+
+\subsection{Описание основных модулей и классов системы}
+
+В данном разделе приведено описание основных модулей, классов и функций программной системы. Для каждого модуля указаны методы, уровень доступа и назначение. В таблицах используется следующая классификация доступа:
+\begin{itemize}
+	\item public --- метод или функция используется как часть внешнего интерфейса класса или модуля;
+	\item private --- служебный метод, предназначенный для внутреннего использования внутри класса или модуля;
+	\item internal --- внутренняя функция проекта, используемая другими модулями системы.
+\end{itemize}
+
+\subsubsection{Модуль нейросетевой модели wgan\_gp.py}
+
+Модуль \texttt{wgan\_gp.py} содержит реализацию основных нейросетевых компонентов conditional WGAN-GP: генератора и критика. Генератор формирует изображение на основе латентного вектора и метки класса, а критик оценивает реалистичность изображения с учётом заданной категории.
+
+Методы и функции модуля \texttt{wgan\_gp.py} приведены в таблице~\ref{tab:wgan_methods}.
+
+\begin{xltabular}{\textwidth}{|p{6cm}|p{1.6cm}|X|}
+	\caption{Методы и функции модуля \texttt{wgan\_gp.py}\label{tab:wgan_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption{Продолжение таблицы \ref{tab:wgan_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{weights\_init(module)} & internal & Выполняет инициализацию весов свёрточных слоёв нейросетевой модели. Используется при создании генератора и критика. \\
+	\hline
+	\texttt{ConditionalGenerator.\_\_init\_\_(...)} & public & Конструктор генератора. Инициализирует параметры модели, embedding-слой классов и последовательность транспонированных свёрточных слоёв. \\
+	\hline
+	\texttt{ConditionalGenerator.forward(z, labels, condition\_strength)} & public & Выполняет прямой проход генератора: объединяет латентный вектор с embedding-представлением класса и формирует изображение. \\
+	\hline
+	\texttt{ConditionalCritic.\_\_init\_\_(...)} & public & Конструктор критика. Инициализирует embedding-слой классов и свёрточную сеть для оценки изображений. \\
+	\hline
+	\texttt{ConditionalCritic.forward(img, labels)} & public & Выполняет прямой проход критика: объединяет изображение с картой класса и возвращает оценку реалистичности изображения. \\
+	\hline
+\end{xltabular}
+
+Генератор поддерживает изображения размером 64$\times$64 и 128$\times$128 пикселей. Для формирования изображения используются слои \texttt{ConvTranspose2d}, нормализация \texttt{InstanceNorm2d}, функция активации \texttt{ReLU} и выходная функция \texttt{Tanh}. Критик реализован без \texttt{Sigmoid} и \texttt{BatchNorm}, что соответствует требованиям архитектуры WGAN-GP.
+
+\subsubsection{Модуль обучения train.py}
+
+Модуль \texttt{train.py} отвечает за обучение модели conditional WGAN-GP. В нём реализованы загрузка датасета, обучение генератора и критика, вычисление градиентного штрафа, сохранение checkpoint'ов, построение превью и запись метрик обучения.
+
+Методы и функции модуля \texttt{train.py} приведены в таблице~\ref{tab:train_methods}.
+
+\begin{xltabular}{\textwidth}{|p{4.6cm}|p{2.2cm}|X|}
+	\caption{Методы и функции модуля \texttt{train.py}\label{tab:train_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption{Продолжение таблицы \ref{tab:train_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{set\_seed(seed)} & internal & Устанавливает seed для библиотек \texttt{random}, \texttt{NumPy} и \texttt{PyTorch}, обеспечивая воспроизводимость результатов обучения. \\
+	\hline
+	\texttt{format\_seconds(seconds)} & internal & Преобразует количество секунд в строковый формат времени. Используется при выводе статистики обучения. \\
+	\hline
+	\texttt{get\_loader(batch\_size, split)} & internal & Создаёт объект датасета и загрузчик данных \texttt{DataLoader} для обучения модели. \\
+	\hline
+	\texttt{gradient\_penalty(critic, real\_images, fake\_images, labels)} & internal & Вычисляет градиентный штраф WGAN-GP для обеспечения ограничения Липшица критика. \\
+	\hline
+	\texttt{save\_checkpoint(...)} & internal & Сохраняет веса генератора, критика и состояние оптимизаторов в файлы checkpoint'ов. \\
+	\hline
+	\texttt{load\_training\_state(...)} & internal & Загружает состояние обучения из сохранённого checkpoint'а и позволяет продолжить обучение с выбранной эпохи. \\
+	\hline
+	\texttt{get\_previous\_total\_time\newline{(resume\_epoch)}} & internal & Получает суммарное время обучения до выбранной эпохи из базы данных. \\
+	\hline
+	\texttt{save\_preview(epoch, generator, ema)} & internal & Генерирует и сохраняет preview-изображение для текущей эпохи обучения. \\
+	\hline
+	\texttt{append\_history\_row(...)} & internal & Добавляет строку с метриками обучения в CSV-файл истории. \\
+	\hline
+	\texttt{upsert\_checkpoint\_record\newline{(...)}} & internal & Создаёт или обновляет запись о checkpoint'е в базе данных, включая значения loss, FID и других метрик. \\
+	\hline
+	\texttt{train(...)} & public & Основная функция запуска обучения conditional WGAN-GP с заданными гиперпараметрами. \\
+	\hline
+\end{xltabular}
+
+В процессе обучения используются оптимизаторы Adam для генератора и критика, экспоненциальное затухание скорости обучения, а также EMA (Exponential Moving Average) весов генератора. EMA применяется для повышения стабильности генерируемых preview-изображений и улучшения оценки качества модели.
+
+\subsubsection{Модуль вычисления метрик metrics.py}
+
+Модуль \texttt{metrics.py} предназначен для оценки качества сгенерированных изображений с помощью метрики FID (Fréchet Inception Distance). Для вычисления признаков используется предварительно обученная модель InceptionV3.
+
+Методы и функции модуля \texttt{metrics.py} приведены в таблице~\ref{tab:metrics_methods}.
+
+\begin{xltabular}{\textwidth}{|p{5cm}|p{2cm}|X|}
+	\caption{Методы и функции модуля \texttt{metrics.py}\label{tab:metrics_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption{Продолжение таблицы \ref{tab:metrics_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{InceptionFeatureExtractor.\newline{\_\_init\_\_()}} & public & Конструктор извлекателя признаков. Загружает модель InceptionV3 и заменяет последний классификационный слой на \texttt{Identity}. \\
+	\hline
+	\texttt{InceptionFeatureExtractor.\newline{forward(x)}} & public & Выполняет нормализацию изображений, изменение размера до 299$\times$299 и извлечение 2048-мерных признаков. \\
+	\hline
+	\texttt{\_compute\_stats(activations)} & private & Вычисляет средний вектор и ковариационную матрицу признаков изображений. \\
+	\hline
+	\texttt{\_frechet\_distance(mu1, sigma1, mu2, sigma2)} & private & Вычисляет расстояние Фреше между распределениями признаков реальных и сгенерированных изображений. \\
+	\hline
+	\texttt{\_sample\_subset(dataset, max\_samples, seed)} & private & Формирует подвыборку датасета для ограничения числа изображений при расчёте FID. \\
+	\hline
+	\texttt{\_collect\_real\_activations\newline{(...)}} & private & Извлекает признаки реальных изображений датасета. \\
+	\hline
+	\texttt{\_collect\_fake\_activations\newline{(...)}} & private & Генерирует изображения моделью и извлекает их признаки для последующего расчёта FID. \\
+	\hline
+	\texttt{get\_or\_compute\_real\_stats\newline{(...)}} & internal & Загружает из кэша или вычисляет статистики признаков реальных изображений. \\
+	\hline
+	\texttt{estimate\_fid(...)} & public & Выполняет полный расчёт FID между реальными и сгенерированными изображениями. \\
+	\hline
+\end{xltabular}
+
+Метрика FID позволяет количественно оценить близость распределений реальных и сгенерированных изображений. Чем меньше значение FID, тем выше качество генерации и тем ближе сгенерированные изображения к реальному датасету.
+
+\subsubsection{Модуль генерации изображений generator\_service.py}
+
+Модуль \texttt{generator\_service.py} реализует сервисный слой системы. Он инкапсулирует логику загрузки модели, подготовки латентного вектора, генерации изображения, постобработки и сохранения результата.
+
+Методы класса \texttt{generator\_service.py} приведены в таблице~\ref{tab:generator_service_methods}.
+
+\begin{xltabular}{\textwidth}{|p{5.1cm}|p{2.2cm}|X|}
+	\caption{Методы класса \texttt{GeneratorService}\label{tab:generator_service_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:generator_service_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{\_\_init\_\_(latent\_dim, num\_classes, image\_size, device)} & public & Конструктор сервиса генерации. Инициализирует размер латентного пространства, число классов, размер изображения и вычислительное устройство. \\
+	\hline
+	\texttt{\_load\_generator\newline{(checkpoint\_path)}} & private & Загружает веса генератора из выбранного checkpoint'а и кэширует модель для повторного использования. \\
+	\hline
+	\texttt{\_prepare\_latent(seed, truncation\_psi)} & private & Формирует латентный вектор на основе заданного seed и коэффициента truncation. \\
+	\hline
+	\texttt{\_generate\_with\_model\newline{(generator, category, seed, condition\_strength, truncation\_psi)}} & private & Выполняет генерацию изображения с использованием обученной модели. \\
+	\hline
+	\texttt{\_generate\_fallback(category, seed, condition\_strength, truncation\_psi)} & private & Создаёт fallback-изображение на основе шума, если обученная модель или checkpoint недоступны. \\
+	\hline
+	\texttt{generate\_image(category, seed, condition\_strength, truncation\_psi, saturation, checkpoint\_path)} & public & Основной метод генерации изображения. Возвращает URL изображения, режим генерации и размеры результата. \\
+	\hline
+\end{xltabular}
+
+Наличие fallback-режима повышает устойчивость системы: даже при отсутствии обученной модели пользователь получает результат, а приложение не завершается аварийно.
+
+\subsubsection{Модуль обработки изображений utils.py и image\_postprocess.py}
+
+Модули \texttt{utils.py} и \texttt{image\_postprocess.py} используются для преобразования тензоров в изображения, построения сеток preview-изображений, сохранения изображений и изменения насыщенности результата.
+
+Функции модулей обработки изображения приведены в таблице~\ref{tab:image_utils_methods}.
+
+\begin{xltabular}{\textwidth}{|p{5cm}|p{2.2cm}|X|}
+	\caption{Функции модулей обработки изображений\label{tab:image_utils_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:image_utils_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{tensor\_to\_pil\_image(tensor)} & public & Преобразует тензор изображения формата \texttt{[C,H,W]} в объект \texttt{PIL.Image}. \\
+	\hline
+	\texttt{make\_image\_grid(batch, nrow, padding, background\_value)} & public & Формирует сетку изображений из батча тензоров. Используется для preview результатов обучения. \\
+	\hline
+	\texttt{save\_tensor\_image(tensor, path, nrow)} & public & Сохраняет одно изображение или сетку изображений из тензора в файл. \\
+	\hline
+	\texttt{save\_training\_plot\newline{(history\_csv, output\_dir)}} & public & Строит и сохраняет графики изменения метрик обучения на основе CSV-файла истории. \\
+	\hline
+	\texttt{apply\_saturation(image, saturation)} & public & Изменяет насыщенность изображения с использованием \texttt{PIL.ImageEnhance}. \\
+	\hline
+\end{xltabular}
+
+\subsubsection{Модуль работы с датасетом dataset.py}
+
+Модуль \texttt{dataset.py} отвечает за обнаружение структуры датасета, загрузку изображений и преобразование их в тензоры PyTorch.
+
+Методы и функции модуля \texttt{dataset.py} приведены в таблице~\ref{tab:dataset_methods}.
+
+\begin{xltabular}{\textwidth}{|p{5.2cm}|p{2cm}|X|}
+	\caption{Методы и функции модуля \texttt{dataset.py}\label{tab:dataset_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:dataset_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{resolve\_intel\_split\newline{(dataset\_root, split)}	} & public & Определяет путь к нужной части датасета с учётом возможных вариантов структуры папок. \\
+	\hline
+	\texttt{IntelImageDataset.\_\_init\_\_\newline{(root\_dir, image\_size)}} & public & Конструктор датасета. Выполняет обход папок категорий и формирует список изображений с метками классов. \\
+	\hline
+	\texttt{IntelImageDataset.\_\_len\_\_()} & public & Возвращает количество изображений в датасете. \\
+	\hline
+	\texttt{IntelImageDataset.\newline{\_\_getitem\_\_(index)}} & public & Загружает изображение по индексу, изменяет его размер, нормализует значения пикселей и возвращает тензор с меткой класса. \\
+	\hline
+\end{xltabular}
+
+\subsubsection{Модуль конфигурации config.py}
+
+Модуль \texttt{config.py} содержит основные настройки проекта: пути к директориям, перечень категорий, параметры модели и параметры загрузки данных.
+
+Основные паратмеры модуля \texttt{config.py} приведены в таблице~\ref{tab:config_params}.
+
+\begin{xltabular}{\textwidth}{|p{4.6cm}|p{2.2cm}|X|}
+	\caption{Основные параметры модуля \texttt{config.py}\label{tab:config_params}}\\
+	\hline \centrow Параметр & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:config_params}}\\
+	\hline \centrow Параметр & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{BASE\_DIR} & public & Корневая директория проекта. \\
+	\hline
+	\texttt{APP\_DIR} & public & Директория серверного приложения. \\
+	\hline
+	\texttt{STATIC\_DIR} & public & Директория статических файлов веб-интерфейса. \\
+	\hline
+	\texttt{GENERATED\_DIR} & public & Директория для сохранения сгенерированных изображений. \\
+	\hline
+	\texttt{CHECKPOINT\_DIR} & public & Директория для хранения checkpoint'ов модели. \\
+	\hline
+	\texttt{DATA\_DIR} & public & Директория с датасетом изображений. \\
+	\hline
+	\texttt{CATEGORY\_TO\_LABEL} & public & Словарь соответствия названий категорий числовым меткам. \\
+	\hline
+	\texttt{IMAGE\_SIZE} & public & Размер изображений, используемых при обучении и генерации. \\
+	\hline
+	\texttt{LATENT\_DIM} & public & Размерность латентного вектора генератора. \\
+	\hline
+	\texttt{NUM\_CLASSES} & public & Количество поддерживаемых классов изображений. \\
+	\hline
+	\texttt{DEFAULT\_BATCH\_SIZE} & public & Размер батча по умолчанию для обучения. \\
+	\hline
+\end{xltabular}
+
+\subsubsection{Модуль базы данных database.py и модели db\_models.py}
+
+Для хранения данных используется PostgreSQL. Взаимодействие с базой данных реализовано с помощью SQLAlchemy ORM. В системе предусмотрены две основные сущности: \texttt{TrainingCheckpoint} и \texttt{GenerationRequest}.
+
+Модуль работы с базой данных приведены в таблице~\ref{tab:database_methods}.
+
+\begin{xltabular}{\textwidth}{|p{4.6cm}|p{2.2cm}|X|}
+	\caption{Модуль работы с базой данных\label{tab:database_methods}}\\
+	\hline \centrow Метод / класс & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:database_methods}}\\
+	\hline \centrow Метод / класс & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{engine} & public & Объект подключения SQLAlchemy к базе данных PostgreSQL. \\
+	\hline
+	\texttt{SessionLocal} & public & Фабрика сессий базы данных. Используется в API-маршрутах и модуле обучения. \\
+	\hline
+	\texttt{Base} & public & Базовый класс декларативных ORM-моделей SQLAlchemy. \\
+	\hline
+	\texttt{get\_db()} & public & Генератор сессии базы данных для внедрения зависимости в маршруты FastAPI. \\
+	\hline
+	\texttt{TrainingCheckpoint} & public & ORM-модель таблицы контрольных точек обучения. Хранит эпоху, пути к моделям, метрики и признак лучшей модели. \\
+	\hline
+	\texttt{GenerationRequest} & public & ORM-модель таблицы истории генераций. Хранит параметры запроса, путь к результату, статус и связь с checkpoint'ом. \\
+	\hline
+\end{xltabular}
+
+Модель \texttt{TrainingCheckpoint} содержит данные о сохранённых состояниях модели, включая значения \texttt{loss\_g}, \texttt{loss\_critic}, \texttt{wasserstein\_distance}, \texttt{gradient\_penalty}, \texttt{fid\_score} и время обучения. Модель \texttt{GenerationRequest} хранит историю пользовательских генераций: категорию, seed, параметры генерации, путь к изображению и режим работы генератора.
+
+\subsubsection{Модуль схем данных schemas.py}
+
+Модуль \texttt{schemas.py} содержит Pydantic-схемы, используемые для валидации входных данных и формирования ответов REST API.
+
+Схема данных модуля \texttt{schemas.py} приведены в таблице~\ref{tab:schemas_classes}.
+
+\begin{xltabular}{\textwidth}{|p{5.2cm}|p{2.2cm}|X|}
+	\caption{Схемы данных модуля \texttt{schemas.py}\label{tab:schemas_classes}}\\
+	\hline \centrow Класс & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:schemas_classes}}\\
+	\hline \centrow Класс & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{GenerateImageRequest} & public & Схема входного запроса на генерацию изображения. Содержит категорию, seed, параметры condition\_strength, truncation\_psi, saturation и checkpoint\_id. \\
+	\hline
+	\texttt{GeneratedImageResponse} & public & Схема ответа после генерации изображения. Содержит идентификатор записи, URL изображения, категорию, seed, статус и параметры результата. \\
+	\hline
+	\texttt{GenerationRequestHistoryOut} & public & Схема элемента истории генераций. Используется при выводе ранее выполненных запросов. \\
+	\hline
+	\texttt{TrainingCheckpointOut} & public & Схема вывода полной информации о checkpoint'е модели. \\
+	\hline
+	\texttt{TrainingStageOut} & public & Схема отображения этапа обучения в клиентском интерфейсе. \\
+	\hline
+	\texttt{DashboardSummaryOut} & public & Схема сводной статистики для главного дашборда. \\
+	\hline
+	\texttt{TrainingArtifactsOut} & public & Схема ссылок на артефакты обучения: графики loss, FID и CSV-файл истории. \\
+	\hline
+	\texttt{DatasetStatusOut} & public & Схема ответа о состоянии датасета и количестве изображений по категориям. \\
+	\hline
+\end{xltabular}
+
+\subsubsection{Модули REST API generate.py и checkpoints.py}
+
+Серверная часть реализует REST API для взаимодействия клиентской части с моделью генерации, базой данных и сведениями об обучении.
+
+Методы модулей REST API приведены в таблице~\ref{tab:api_methods}.
+
+\begin{xltabular}{\textwidth}{|p{4.6cm}|p{2.2cm}|X|}
+	\caption{Методы модулей REST API\label{tab:api_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:api_methods}}\\
+	\hline \centrow Метод & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{generate(payload, db)} & public & Обрабатывает POST-запрос генерации изображения, выбирает checkpoint, вызывает сервис генерации и сохраняет результат в БД. \\
+	\hline
+	\texttt{list\_generations(limit, db)} & public & Возвращает историю последних генераций изображений. \\
+	\hline
+	\texttt{\_artifact\_url(filename)} & private & Формирует URL для файлов артефактов обучения, если они существуют. \\
+	\hline
+	\texttt{list\_checkpoints(db)} & public & Возвращает список всех сохранённых checkpoint'ов модели. \\
+	\hline
+	\texttt{latest\_checkpoint(db)} & public & Возвращает последнюю сохранённую контрольную точку модели. \\
+	\hline
+	\texttt{best\_checkpoint(db)} & public & Возвращает лучшую контрольную точку по метрике FID или последнюю доступную модель. \\
+	\hline
+	\texttt{training\_stages(db)} & public & Возвращает список этапов обучения для отображения в интерфейсе. \\
+	\hline
+	\texttt{training\_artifacts()} & public & Возвращает ссылки на графики обучения и CSV-файл истории метрик. \\
+	\hline
+	\texttt{dashboard\_summary(db)} & public & Возвращает сводные показатели для дашборда: число генераций, число checkpoint'ов, лучшую эпоху и лучший FID. \\
+	\hline
+	\texttt{dataset\_status()} & public & Проверяет наличие датасета и возвращает количество изображений по категориям. \\
+	\hline
+\end{xltabular}
+
+\subsubsection{Главный модуль приложения main.py}
+
+Модуль \texttt{main.py} является точкой входа серверной части. Он создаёт экземпляр FastAPI-приложения, подключает маршруты, статические файлы и шаблоны.
+
+Методы и элементы модуля \texttt{main.py} приведены в таблице~\ref{tab:main_methods}.
+
+\begin{xltabular}{\textwidth}{|p{4.6cm}|p{2.2cm}|X|}
+	\caption{Методы и элементы модуля \texttt{main.py}\label{tab:main_methods}}\\
+	\hline \centrow Метод / элемент & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:main_methods}}\\
+	\hline \centrow Метод / элемент & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{app} & public & Экземпляр приложения FastAPI с заданным названием и версией. \\
+	\hline
+	\texttt{app.include\_router(...)} & public & Подключает маршруты генерации изображений и работы с checkpoint'ами. \\
+	\hline
+	\texttt{app.mount('/static', ...)} & public & Подключает директорию статических файлов клиентского интерфейса. \\
+	\hline
+	\texttt{index(request)} & public & Обрабатывает запрос к главной странице и возвращает HTML-шаблон интерфейса. \\
+	\hline
+\end{xltabular}
+
+\subsection{Связь реализации с REST API}
+
+Внешний состав REST API был определён на этапе технического проектирования. В рабочем проекте основное внимание уделяется реализации соответствующих маршрутов в программном коде. Обработка запросов генерации изображений реализована в модуле \texttt{generate.py}, а получение сведений о checkpoint'ах, этапах обучения, артефактах, статусе датасета и сводных показателях реализовано в модуле \texttt{checkpoints.py}.
+
+Таким образом, внешний интерфейс API не дублируется в данном разделе повторной таблицей маршрутов, а раскрывается через описание конкретных функций серверных модулей и схем данных, используемых при обмене между клиентской и серверной частью.
+
+\subsection{Описание клиентской части}
+
+Клиентская часть реализована с использованием HTML, CSS и JavaScript. Основной HTML-шаблон содержит форму выбора параметров генерации, блок отображения результата, дашборд метрик, вкладки этапов обучения и истории генераций.
+
+Пользовательский интерфейс предоставляет следующие возможности:
+\begin{itemize}
+	\item выбор категории изображения;
+	\item выбор checkpoint'а модели;
+	\item ввод или случайная генерация seed;
+	\item включение фиксированного seed для воспроизводимости;
+	\item настройка параметров \texttt{condition\_strength}, \texttt{truncation\_psi} и \texttt{saturation};
+	\item запуск генерации изображения;
+	\item просмотр результата генерации;
+	\item просмотр истории генераций;
+	\item просмотр этапов обучения модели;
+	\item просмотр статуса датасета;
+	\item просмотр сводных показателей на дашборде.
+\end{itemize}
+
+JavaScript-модуль \texttt{app.js} выполняет загрузку данных с сервера, обработку пользовательских действий, отправку POST-запроса генерации и обновление интерфейса без перезагрузки страницы.
+
+Основные функции клиентской части приведы в таблице~\ref{tab:client_functions}.
+
+\begin{xltabular}{\textwidth}{|p{4.6cm}|p{2.2cm}|X|}
+	\caption{Основные функции клиентской части\label{tab:client_functions}}\\
+	\hline \centrow Функция & \centrow Доступ & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:client_functions}}\\
+	\hline \centrow Функция & \centrow Доступ & \centrow Описание \\
+	\hline
+	\finishhead
+	\texttt{formatFloat(value)} & internal & Форматирует числовые значения метрик для отображения в интерфейсе. \\
+	\hline
+	\texttt{formatSeconds(value)} & internal & Преобразует время в секундах в формат минут и секунд. \\
+	\hline
+	\texttt{randomSeed(max)} & internal & Генерирует случайное значение seed. \\
+	\hline
+	\texttt{applyRandomSeed(force)} & internal & Обновляет seed в поле ввода с учётом режима фиксированного seed. \\
+	\hline
+	\texttt{loadCheckpoints()} & public & Загружает список checkpoint'ов с сервера и заполняет выпадающий список. \\
+	\hline
+	\texttt{loadStages()} & public & Загружает этапы обучения и отображает карточки эпох. \\
+	\hline
+	\texttt{loadSummary()} & public & Загружает сводные показатели для дашборда. \\
+	\hline
+	\texttt{loadGenerations()} & public & Загружает историю генераций и выводит карточки результатов. \\
+	\hline
+	\texttt{loadDatasetStatus()} & public & Загружает сведения о наличии датасета и числе изображений по категориям. \\
+	\hline
+	\texttt{submit generate-form} & public & Обрабатывает отправку формы генерации, вызывает API и обновляет результат на странице. \\
+	\hline
+\end{xltabular}
+
+\subsection{Системное тестирование клиентской части}
+
+Системное тестирование клиентской части проводилось с целью проверки корректности работы пользовательского интерфейса, взаимодействия с серверной частью и соответствия реализованной системы функциональным требованиям.
+
+Проверялись следующие элементы клиентской части:
+\begin{itemize}
+	\item форма генерации изображения;
+	\item выпадающие списки категорий и checkpoint'ов;
+	\item ползунки настройки параметров;
+	\item кнопка генерации случайного seed;
+	\item режим фиксированного seed;
+	\item отображение результата генерации;
+	\item вкладки этапов обучения и истории генераций;
+	\item отображение статуса датасета.
+\end{itemize}
+
+\subsubsection{Описание тестовой среды}
+
+Тестирование проводилось в локальной среде разработки. Серверная часть запускалась с использованием FastAPI, клиентская часть открывалась в браузере по локальному адресу приложения. База данных PostgreSQL использовалась для хранения сведений о checkpoint'ах и истории генераций.
+
+Параметры тестовой среды приведена в таблице~\ref{tab:test_environment}.
+
+\begin{xltabular}{\textwidth}{|p{4.6cm}|p{3cm}|X|}
+	\caption{Параметры тестовой среды\label{tab:test_environment}}\\
+	\hline \centrow Параметр & \centrow Значение & \centrow Описание \\
+	\hline
+	\endfirsthead
+	\caption*{Продолжение таблицы \ref{tab:test_environment}}\\
+	\hline \centrow Параметр & \centrow Значение & \centrow Описание \\
+	\hline
+	\finishhead
+	Операционная система & Windows 10/11 & Среда запуска клиентской и серверной частей приложения. \\
+	\hline
+	Язык программирования & Python 3.10+ & Используется для серверной части, обучения модели и генерации изображений. \\
+	\hline
+	Backend & FastAPI & Фреймворк для реализации REST API. \\
+	\hline
+	Frontend & HTML/CSS/JS & Технологии реализации клиентского интерфейса. \\
+	\hline
+	База данных & PostgreSQL & Хранилище checkpoint'ов и истории генераций. \\
+	\hline
+	Библиотека ML & PyTorch & Используется для реализации и обучения WGAN-GP. \\
+	\hline
+	Браузеры & Chrome, Firefox, Edge & Браузеры, в которых проверялась клиентская часть. \\
+	\hline
+\end{xltabular}
+
+Клиентская часть была протестирована в браузерах Google Chrome, Mozilla Firefox и Microsoft Edge. Во всех браузерах проверялись отображение интерфейса, выполнение JavaScript-кода, отправка запросов к серверу и корректность отображения результатов.
+
+\subsubsection{Сводная таблица тест-кейсов}
+
+Сводная таблица тест-кейсов функционального тестирования приведена в таблице~\ref{tab:test_cases_summary}. Все тест-кейсы были выполнены вручную через пользовательский интерфейс системы.
+
+\begin{xltabular}{\textwidth}{|p{2cm}|X|p{2.5cm}|}
+	\caption{Сводная таблица тест-кейсов\label{tab:test_cases_summary}}\\
+	\hline \centrow ID & \centrow Название тест-кейса & \centrow Результат \\
+	\hline
+	\endfirsthead
+	\caption{Продолжение таблицы \ref{tab:test_cases_summary}}\\
+	\hline \centrow ID & \centrow Название тест-кейса & \centrow Результат \\
+	\hline
+	\finishhead
+	TC-01 & Загрузка списка доступных checkpoint'ов & Пройден \\
+	\hline
+	TC-02 & Генерация изображения с параметрами по умолчанию & Пройден \\
+	\hline
+	TC-03 & Генерация изображения категории \texttt{forest} & Пройден \\
+	\hline
+	TC-04 & Генерация изображения категории \texttt{mountain} & Пройден \\
+	\hline
+	TC-05 & Генерация изображения категории \texttt{sea} & Пройден \\
+	\hline
+	TC-06 & Генерация изображения категории \texttt{glacier} & Пройден \\
+	\hline
+	TC-07 & Проверка воспроизводимости при фиксированном seed & Пройден \\
+	\hline
+	TC-08 & Изменение параметра \texttt{condition\_strength} & Пройден \\
+	\hline
+	TC-09 & Изменение параметра \texttt{truncation\_psi} & Пройден \\
+	\hline
+	TC-10 & Изменение параметра \texttt{saturation} & Пройден \\
+	\hline
+	TC-11 & Выбор конкретного checkpoint'а из списка & Пройден \\
+	\hline
+	TC-12 & Автоматический выбор последнего checkpoint'а & Пройден \\
+	\hline
+	TC-13 & Обработка некорректного seed & Пройден \\
+	\hline
+\end{xltabular}
+
+\paragraph{Тест-кейс TC-01. Загрузка списка доступных checkpoint'ов}
+
+Предусловие: серверная часть приложения запущена, в базе данных имеются записи о сохранённых checkpoint'ах модели.
+
+Шаги:
+\begin{enumerate}
+	\item Открыть браузер.
+	\item Перейти на главную страницу приложения.
+	\item Дождаться полной загрузки интерфейса.
+	\item Открыть выпадающий список checkpoint'ов.
+\end{enumerate}
+
+Ожидаемый результат: в выпадающем списке отображаются доступные checkpoint'ы модели с указанием эпох обучения.
+
+Фактический результат: список checkpoint'ов отобразился корректно, данные были загружены из базы данных. Тест пройден.
+
+\paragraph{Тест-кейс TC-02. Генерация изображения с параметрами по умолчанию}
+
+Предусловие: серверная часть приложения запущена, доступен checkpoint модели.
+
+Шаги:
+\begin{enumerate}
+	\item Перейти на главную страницу приложения.
+	\item Оставить параметры генерации без изменений.
+	\item Нажать кнопку «Сгенерировать».
+\end{enumerate}
+
+Ожидаемый результат: система выполняет генерацию изображения с параметрами по умолчанию, отображает результат и метаданные генерации.
+
+Фактический результат: изображение было сгенерировано и отображено в интерфейсе, метаданные результата обновились. Тест пройден.
+
+На рисунке~\ref{fig:tc2} представлен результат генерации с параметрами по умолчанию.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1.0\linewidth]{images/TC2}
+	\caption{Результат генерации с параметрами по умолчанию}
+	\label{fig:tc2}
+\end{figure}
+
+\paragraph{Тест-кейс TC-03. Генерация изображения категории forest}
+
+Предусловие: серверная часть приложения запущена, доступен checkpoint модели.
+
+Шаги:
+\begin{enumerate}
+	\item Перейти на главную страницу приложения.
+	\item Выбрать из списка генерации \texttt{forest}.
+	\item Нажать кнопку «Сгенерировать».
+\end{enumerate}
+
+Ожидаемый результат: система выполняет генерацию изображения с учётом выбранной категории \texttt{forest}.
+
+Фактический результат: изображение было сгенерировано и отображено в интерфейсе, выбранная категория указана в метаданных результата. Тест пройден.
+
+На рисунке~\ref{fig:tc3} представлен результат генерации \texttt{forest}.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1.0\linewidth]{images/tc3}
+	\caption{Результат генерации forest}
+	\label{fig:tc3}
+\end{figure}
+
+
+\paragraph{Тест-кейс TC-04. Генерация изображения категории mountain}
+
+Предусловие: серверная часть приложения запущена, доступен checkpoint модели.
+
+Шаги:
+\begin{enumerate}
+	\item Перейти на главную страницу приложения.
+	\item Выбрать из списка генерации \texttt{mountain}.
+	\item Нажать кнопку «Сгенерировать».
+\end{enumerate}
+
+Ожидаемый результат: система выполняет генерацию изображения с учётом выбранной категории \texttt{mountain}.
+
+Фактический результат: изображение было сгенерировано и отображено в интерфейсе, выбранная категория указана в метаданных результата. Тест пройден.
+
+На рисунке~\ref{fig:tc4} представлен результат генерации \texttt{mountain}.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1.0\linewidth]{images/tc4}
+	\caption{Результат генерации mountain}
+	\label{fig:tc4}
+\end{figure}
+
+
+\paragraph{Тест-кейс TC-05. Генерация изображения категории sea}
+
+Предусловие: серверная часть приложения запущена, доступен checkpoint модели.
+
+Шаги:
+\begin{enumerate}
+	\item Перейти на главную страницу приложения.
+	\item Выбрать из списка генерации \texttt{sea}.
+	\item Нажать кнопку «Сгенерировать».
+\end{enumerate}
+
+Ожидаемый результат: система выполняет генерацию изображения с учётом выбранной категории \texttt{sea}.
+
+Фактический результат: изображение было сгенерировано и отображено в интерфейсе, выбранная категория указана в метаданных результата. Тест пройден.
+
+На рисунке~\ref{fig:tc5} представлен результат генерации \texttt{sea}.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1.0\linewidth]{images/tc5}
+	\caption{Результат генерации \texttt{sea}}
+	\label{fig:tc5}
+\end{figure}
+
+
+\paragraph{Тест-кейс TC-06. Генерация изображения категории glacier}
+
+Предусловие: серверная часть приложения запущена, доступен checkpoint модели.
+
+Шаги:
+\begin{enumerate}
+	\item Перейти на главную страницу приложения.
+	\item Выбрать из списка генерации \texttt{glacier}.
+	\item Нажать кнопку «Сгенерировать».
+\end{enumerate}
+
+Ожидаемый результат: система выполняет генерацию изображения с учётом выбранной категории \texttt{glacier}.
+
+Фактический результат: изображение было сгенерировано и отображено в интерфейсе, выбранная категория указана в метаданных результата. Тест пройден.
+
+На рисунке~\ref{fig:tc6} представлен результат генерации \texttt{glacier}.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1.0\linewidth]{images/tc6}
+	\caption{Результат генерации \texttt{glacier}}
+	\label{fig:tc6}
+\end{figure}
+
+
+\paragraph{Тест-кейс TC-07. Проверка воспроизводимости при фиксированном seed}
+
+Предусловие: приложение запущено, выбран один checkpoint модели, задан фиксированный seed.
+
+Шаги:
+\begin{enumerate}
+	\item Перейти на главную страницу приложения.
+	\item Включить режим «Фиксированный seed».
+	\item Выбрать одну категорию изображения.
+	\item Установить одинаковые параметры генерации.
+	\item Нажать кнопку «Сгенерировать».
+	\item Повторно нажать кнопку «Сгенерировать» без изменения параметров.
+\end{enumerate}
+
+Ожидаемый результат: при одинаковом checkpoint'е, seed, категории и параметрах генерации система формирует одинаковый результат.
+
+Фактический результат: при повторной генерации с теми же параметрами был получен одинаковый результат. Тест пройден.
+
+Результат генерации при фиксированном seed изображён на рисунке~\ref{fig:tc7}.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.7\linewidth]{images/tc7}
+	\caption{Результат генерации при фиксированном seed}
+	\label{fig:tc7}
+\end{figure}
+
+Результаты тест-кейсов TC-02--TC-07 показывают, что система корректно выполняет условную генерацию изображений для разных категорий, отображает метаданные результата и обеспечивает воспроизводимость при использовании фиксированного seed, одного checkpoint и одинаковых параметров генерации.
+
+\paragraph{Тест-кейс TC-08. Изменение параметра condition\_strength}
+
+Предусловие: приложение запущено, выбран checkpoint модели, выбрана категория изображения.
+
+Шаги:
+\begin{enumerate}
+	\item Установить фиксированный seed.
+	\item Выбрать одну категорию изображения.
+	\item Установить значение condition\_strength = 0.5.
+	\item Выполнить генерацию.
+	\item Установить значение condition\_strength = 2.0.
+	\item Повторно выполнить генерацию.
+\end{enumerate}
+
+Ожидаемый результат: система принимает оба значения параметра и выполняет генерацию. При изменении condition\_strength визуальный результат изменяется, так как изменяется степень влияния выбранной категории на генератор.
+
+Фактический результат: генерация выполнена успешно, изображение и метаданные результата обновлены. Тест пройден.
+
+\paragraph{Тест-кейс TC-09. Изменение параметра truncation\_psi}
+
+Предусловие: приложение запущено, выбран checkpoint модели, выбран фиксированный seed.
+
+Шаги:
+\begin{enumerate}
+	\item Выбрать категорию изображения.
+	\item Установить truncation\_psi = 0.5.
+	\item Выполнить генерацию.
+	\item Установить truncation\_psi = 1.5.
+	\item Повторно выполнить генерацию.
+\end{enumerate}
+
+Ожидаемый результат: система корректно применяет значение truncation\_psi при формировании латентного вектора. При изменении параметра изменяется характер сгенерированного изображения.
+
+Фактический результат: генерация выполнена успешно для обоих значений, результат отображён в интерфейсе. Тест пройден.
+
+\paragraph{Тест-кейс TC-10. Изменение параметра saturation}
+
+Предусловие: приложение запущено, выбран checkpoint модели, выбран фиксированный seed.
+
+Шаги:
+\begin{enumerate}
+	\item Выбрать категорию изображения.
+	\item Установить saturation = 0.5.
+	\item Выполнить генерацию.
+	\item Установить saturation = 2.0.
+	\item Повторно выполнить генерацию.
+\end{enumerate}
+
+Ожидаемый результат: система применяет постобработку изображения. При меньшем значении saturation изображение становится менее насыщенным, при большем — более насыщенным.
+
+Фактический результат: изменение насыщенности применяется корректно, изображение отображается в интерфейсе. Тест пройден.
+
+\paragraph{Тест-кейс TC-11. Выбор конкретного checkpoint'а из списка}
+
+Предусловие: в системе присутствует несколько сохранённых checkpoint'ов модели.
+
+Шаги:
+\begin{enumerate}
+	\item Открыть выпадающий список checkpoint'ов.
+	\item Выбрать checkpoint определённой эпохи.
+	\item Проверить отображение выбранной эпохи в интерфейсе.
+	\item Выполнить генерацию изображения.
+\end{enumerate}
+
+Ожидаемый результат: система использует выбранный checkpoint для генерации изображения. В метаданных результата отображается эпоха выбранного checkpoint'а.
+
+Фактический результат: выбранный checkpoint корректно применяется при генерации, эпоха checkpoint'а отображается в интерфейсе. Тест пройден.
+
+\paragraph{Тест-кейс TC-12. Автоматический выбор последнего checkpoint'а}
+
+Предусловие: в системе присутствует хотя бы один checkpoint модели.
+
+Шаги:
+\begin{enumerate}
+	\item Открыть страницу генерации изображения.
+	\item Не выбирать checkpoint вручную.
+	\item Выполнить генерацию изображения.
+\end{enumerate}
+
+Ожидаемый результат: система автоматически выбирает последний доступный checkpoint модели и использует его для генерации изображения.
+
+Фактический результат: генерация выполнена с использованием последнего checkpoint'а, результат отображён в интерфейсе. Тест пройден.
+
+\paragraph{Тест-кейс TC-13. Обработка некорректного seed}
+
+Предусловие: приложение запущено, доступен checkpoint модели.
+
+Шаги:
+\begin{enumerate}
+	\item Ввести некорректное значение seed (отрицательное число или нечисловой ввод).
+	\item Нажать кнопку «Сгенерировать».
+\end{enumerate}
+
+Ожидаемый результат: система корректно обрабатывает ошибочный ввод. При отрицательном или нечисловом значении генерация не запускается, а пользователь получает сообщение об ошибке валидации. Интерфейс не завершается аварийно и остаётся доступным для повторного ввода корректного значения.
+
+Фактический результат: приложение корректно обработало некорректный seed, генерация не привела к сбою интерфейса или серверной части. Тест пройден.
+
+
+\subsubsection{Нефункциональное тестирование}
+
+Помимо функционального тестирования были проверены нефункциональные требования, предъявляемые к разработанной программно-информационной системе.
+
+\textbf{Быстродействие.} Проверка быстродействия показала, что загрузка главной страницы веб-интерфейса выполняется без заметных задержек. Списки checkpoint'ов, история генераций, статус датасета и сводные показатели дашборда загружаются через REST API и отображаются в интерфейсе после получения ответа сервера. Время генерации изображения зависит от вычислительного устройства, размера модели и доступности checkpoint'а. При использовании GPU генерация выполняется быстрее, чем при использовании CPU. Для пользовательского сценария генерации одного изображения задержка не препятствует работе с системой.
+
+\textbf{Корректность хранения данных.} Проверка показала, что после выполнения генерации в базе данных создаётся запись, содержащая категорию изображения, seed, параметры \texttt{condition\_strength}, \texttt{truncation\_psi}, \texttt{saturation}, путь к результату, статус операции и режим генератора. Записи о checkpoint'ах содержат сведения об эпохе обучения, путях к файлам модели, значениях метрик и признаке лучшего checkpoint'а.
+
+\textbf{Совместимость с браузерами.} Клиентская часть системы протестирована в браузерах Google Chrome, Mozilla Firefox и Microsoft Edge. Во всех браузерах корректно отображаются элементы интерфейса, форма генерации, карточки этапов обучения, история генераций и дашборд. Отправка запросов через JavaScript выполняется корректно.
+
+\textbf{Надёжность.} При отсутствии checkpoint'а модель переходит в fallback-режим генерации, что предотвращает аварийное завершение пользовательского сценария. При возникновении ошибок на стороне сервера клиентская часть отображает сообщение об ошибке и не нарушает структуру страницы. Сохранение checkpoint'ов позволяет возобновлять обучение модели после остановки процесса.
+
+\textbf{Воспроизводимость результатов.} Использование фиксированного seed и одного и того же checkpoint'а позволяет получать одинаковый результат генерации. Это требование важно для анализа влияния параметров генерации и сравнения результатов разных checkpoint'ов.
+
+\textbf{Масштабируемость.} Архитектура проекта позволяет добавлять новые категории изображений через изменение конфигурации и расширение структуры датасета. Модель генератора и критика поддерживает разрешение 64$\times$64 и 128$\times$128 пикселей, что позволяет развивать систему без полного изменения архитектуры.
+
+\textbf{Удобство интерфейса.} Пользовательский интерфейс содержит основные параметры генерации на одной панели. Результат генерации, история запросов и сведения об обучении отображаются на одной странице, что упрощает работу с системой и анализ результатов.
+
+По итогам нефункционального тестирования установлено, что система соответствует требованиям к быстродействию, совместимости, надёжности, воспроизводимости и удобству использования.
+
+\subsection{Вывод по результатам тестирования}
+
+В ходе системного тестирования клиентской части программно-информационной системы генерации изображений на основе conditional WGAN-GP были проверены основные пользовательские сценарии: открытие интерфейса, загрузка checkpoint'ов, получение статуса датасета, генерация изображений разных категорий, изменение параметров генерации, работа с фиксированным seed, просмотр истории генераций и отображение этапов обучения модели.
+
+Всего было выполнено 13 тест-кейсов функционального тестирования. Все тест-кейсы завершились успешно. Проверка в браузерах Google Chrome, Mozilla Firefox и Microsoft Edge подтвердила корректную работу клиентской части и одинаковое отображение основных элементов интерфейса.
+
+Нефункциональное тестирование подтвердило соответствие системы требованиям к быстродействию, надёжности, совместимости, корректности хранения данных и воспроизводимости результатов. Система корректно обрабатывает отсутствие checkpoint'а модели, сохраняет историю генераций и предоставляет пользователю доступ к результатам обучения.
+
+Таким образом, разработанная программно-информационная система соответствует требованиям рабочего проекта и может быть использована для генерации изображений, анализа результатов обучения conditional WGAN-GP и демонстрации работы модели в рамках выпускной квалификационной работы.

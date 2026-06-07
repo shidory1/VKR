@@ -1,0 +1,94 @@
+\babel@toc {russian}{}\relax 
+\babel@toc {english}{}\relax 
+\babel@toc {russian}{}\relax 
+\babel@toc {english}{}\relax 
+\babel@toc {russian}{}\relax 
+\contentsline {section}{ВВЕДЕНИЕ}{13}{section*.5}%
+\contentsline {section}{\numberline {1}Анализ предметной области}{16}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Актуальность темы}{16}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}Характеристика предметной области}{16}{subsection.1.2}%
+\contentsline {subsection}{\numberline {1.3}Особенности задачи генерации изображений}{17}{subsection.1.3}%
+\contentsline {subsection}{\numberline {1.4}Генеративные модели и их применение}{18}{subsection.1.4}%
+\contentsline {subsection}{\numberline {1.5}Генеративно-состязательные нейронные сети}{18}{subsection.1.5}%
+\contentsline {subsection}{\numberline {1.6}Условная генерация изображений}{19}{subsection.1.6}%
+\contentsline {subsection}{\numberline {1.7}Обоснование выбора архитектуры conditional WGAN-GP}{19}{subsection.1.7}%
+\contentsline {subsection}{\numberline {1.8}Используемый датасет и его структура}{20}{subsection.1.8}%
+\contentsline {subsection}{\numberline {1.9}Разрешение изображений и его влияние на качество}{21}{subsection.1.9}%
+\contentsline {subsection}{\numberline {1.10}Анализ существующих аналогов}{21}{subsection.1.10}%
+\contentsline {subsection}{\numberline {1.11}Программно-информационная система как форма реализации проекта}{22}{subsection.1.11}%
+\contentsline {subsection}{\numberline {1.12}Выводы по результатам анализа требований}{22}{subsection.1.12}%
+\contentsline {subsection}{\numberline {1.13}Ограничения и риски проекта}{23}{subsection.1.13}%
+\contentsline {section}{\numberline {2}Техническое задание}{24}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Основание для разработки}{24}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Цель и назначение разработки}{24}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}Требования к модели генерации изображений}{24}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}Требования к пользовательскому интерфейсу}{25}{subsection.2.4}%
+\contentsline {subsection}{\numberline {2.5}Требования к составу экранных форм}{25}{subsection.2.5}%
+\contentsline {subsection}{\numberline {2.6}Требования к программной структуре системы}{27}{subsection.2.6}%
+\contentsline {subsection}{\numberline {2.7}Варианты использования сайта}{27}{subsection.2.7}%
+\contentsline {subsubsection}{\numberline {2.7.1}Вариант использования <<Генерация изображения>>}{28}{subsubsection.2.7.1}%
+\contentsline {subsubsection}{\numberline {2.7.2}Вариант использования <<Выбор checkpoint модели>>}{29}{subsubsection.2.7.2}%
+\contentsline {subsubsection}{\numberline {2.7.3}Вариант использования <<Просмотр этапов обучения>>}{30}{subsubsection.2.7.3}%
+\contentsline {subsubsection}{\numberline {2.7.4}Вариант использования <<Просмотр истории генераций>>}{30}{subsubsection.2.7.4}%
+\contentsline {subsection}{\numberline {2.8}Требования к надёжности}{31}{subsection.2.8}%
+\contentsline {subsection}{\numberline {2.9}Требования к информационной безопасности}{31}{subsection.2.9}%
+\contentsline {subsection}{\numberline {2.10}Требования к программной и технической совместимости}{32}{subsection.2.10}%
+\contentsline {subsection}{\numberline {2.11}Требования к структуре базы данных}{32}{subsection.2.11}%
+\contentsline {subsection}{\numberline {2.12}Требование к оформлению документации}{33}{subsection.2.12}%
+\contentsline {section}{\numberline {3}Технический проект}{34}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Архитектура программной системы}{34}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Обоснование выбора технологий}{35}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Описание серверной части}{36}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Описание API}{37}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}Модуль маршрутизации и обработки HTTP-запросов}{38}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}Модуль генерации изображений (ML-ядро)}{40}{subsection.3.6}%
+\contentsline {subsubsection}{\numberline {3.6.1}Основные классы ML-ядра}{40}{subsubsection.3.6.1}%
+\contentsline {subsubsection}{\numberline {3.6.2}Ключевые операции ML-ядра}{41}{subsubsection.3.6.2}%
+\contentsline {subsection}{\numberline {3.7}Модуль постобработки изображений}{42}{subsection.3.7}%
+\contentsline {subsection}{\numberline {3.8}Модуль обучения модели}{43}{subsection.3.8}%
+\contentsline {subsubsection}{\numberline {3.8.1}Гиперпараметры обучения}{44}{subsubsection.3.8.1}%
+\contentsline {subsubsection}{\numberline {3.8.2}Алгоритм обучения модели}{46}{subsubsection.3.8.2}%
+\contentsline {subsection}{\numberline {3.9}Подсистема хранения данных}{49}{subsection.3.9}%
+\contentsline {subsubsection}{\numberline {3.9.1}ER-модель базы данных}{49}{subsubsection.3.9.1}%
+\contentsline {subsubsection}{\numberline {3.9.2}Реляционная модель базы данных}{50}{subsubsection.3.9.2}%
+\contentsline {subsubsection}{\numberline {3.9.3}Описание структуры таблиц базы данных}{51}{subsubsection.3.9.3}%
+\contentsline {section}{\numberline {4}Рабочий проект}{55}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Общая характеристика рабочего проекта}{55}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Структура программной системы}{56}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Описание основных модулей и классов системы}{56}{subsection.4.3}%
+\contentsline {subsubsection}{\numberline {4.3.1}Модуль нейросетевой модели wgan\_gp.py}{57}{subsubsection.4.3.1}%
+\contentsline {subsubsection}{\numberline {4.3.2}Модуль обучения train.py}{58}{subsubsection.4.3.2}%
+\contentsline {subsubsection}{\numberline {4.3.3}Модуль вычисления метрик metrics.py}{60}{subsubsection.4.3.3}%
+\contentsline {subsubsection}{\numberline {4.3.4}Модуль генерации изображений generator\_service.py}{61}{subsubsection.4.3.4}%
+\contentsline {subsubsection}{\numberline {4.3.5}Модуль обработки изображений utils.py и image\_postprocess.py}{62}{subsubsection.4.3.5}%
+\contentsline {subsubsection}{\numberline {4.3.6}Модуль работы с датасетом dataset.py}{63}{subsubsection.4.3.6}%
+\contentsline {subsubsection}{\numberline {4.3.7}Модуль конфигурации config.py}{64}{subsubsection.4.3.7}%
+\contentsline {subsubsection}{\numberline {4.3.8}Модуль базы данных database.py и модели db\_models.py}{65}{subsubsection.4.3.8}%
+\contentsline {subsubsection}{\numberline {4.3.9}Модуль схем данных schemas.py}{66}{subsubsection.4.3.9}%
+\contentsline {subsubsection}{\numberline {4.3.10}Модули REST API generate.py и checkpoints.py}{68}{subsubsection.4.3.10}%
+\contentsline {subsubsection}{\numberline {4.3.11}Главный модуль приложения main.py}{69}{subsubsection.4.3.11}%
+\contentsline {subsection}{\numberline {4.4}Связь реализации с REST API}{69}{subsection.4.4}%
+\contentsline {subsection}{\numberline {4.5}Описание клиентской части}{70}{subsection.4.5}%
+\contentsline {subsection}{\numberline {4.6}Системное тестирование клиентской части}{71}{subsection.4.6}%
+\contentsline {subsubsection}{\numberline {4.6.1}Описание тестовой среды}{72}{subsubsection.4.6.1}%
+\contentsline {subsubsection}{\numberline {4.6.2}Сводная таблица тест-кейсов}{73}{subsubsection.4.6.2}%
+\contentsline {paragraph}{\numberline {4.6.2.1}Тест-кейс TC-01. Загрузка списка доступных checkpoint'ов}{74}{paragraph.4.6.2.1}%
+\contentsline {paragraph}{\numberline {4.6.2.2}Тест-кейс TC-02. Генерация изображения с параметрами по умолчанию}{74}{paragraph.4.6.2.2}%
+\contentsline {paragraph}{\numberline {4.6.2.3}Тест-кейс TC-03. Генерация изображения категории forest}{75}{paragraph.4.6.2.3}%
+\contentsline {paragraph}{\numberline {4.6.2.4}Тест-кейс TC-04. Генерация изображения категории mountain}{76}{paragraph.4.6.2.4}%
+\contentsline {paragraph}{\numberline {4.6.2.5}Тест-кейс TC-05. Генерация изображения категории sea}{77}{paragraph.4.6.2.5}%
+\contentsline {paragraph}{\numberline {4.6.2.6}Тест-кейс TC-06. Генерация изображения категории glacier}{78}{paragraph.4.6.2.6}%
+\contentsline {paragraph}{\numberline {4.6.2.7}Тест-кейс TC-07. Проверка воспроизводимости при фиксированном seed}{79}{paragraph.4.6.2.7}%
+\contentsline {paragraph}{\numberline {4.6.2.8}Тест-кейс TC-08. Изменение параметра condition\_strength}{80}{paragraph.4.6.2.8}%
+\contentsline {paragraph}{\numberline {4.6.2.9}Тест-кейс TC-09. Изменение параметра truncation\_psi}{81}{paragraph.4.6.2.9}%
+\contentsline {paragraph}{\numberline {4.6.2.10}Тест-кейс TC-10. Изменение параметра saturation}{81}{paragraph.4.6.2.10}%
+\contentsline {paragraph}{\numberline {4.6.2.11}Тест-кейс TC-11. Выбор конкретного checkpoint'а из списка}{82}{paragraph.4.6.2.11}%
+\contentsline {paragraph}{\numberline {4.6.2.12}Тест-кейс TC-12. Автоматический выбор последнего checkpoint'а}{82}{paragraph.4.6.2.12}%
+\contentsline {paragraph}{\numberline {4.6.2.13}Тест-кейс TC-13. Обработка некорректного seed}{83}{paragraph.4.6.2.13}%
+\contentsline {subsubsection}{\numberline {4.6.3}Нефункциональное тестирование}{83}{subsubsection.4.6.3}%
+\contentsline {subsection}{\numberline {4.7}Вывод по результатам тестирования}{85}{subsection.4.7}%
+\contentsline {section}{ЗАКЛЮЧЕНИЕ}{86}{section*.22}%
+\contentsline {section}{СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ}{88}{Item.111}%
+\contentsline {section}{ПРИЛОЖЕНИЕ А\ Представление графического материала}{94}{section*.24}%
+\contentsline {section}{ПРИЛОЖЕНИЕ Б\ Фрагменты исходного кода программы}{101}{section*.31}%
+\contentsline {section}{На отдельных листах (CD-RW в прикрепленном конверте)}{110}{lstnumber.-3.83}%

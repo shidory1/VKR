@@ -1,0 +1,365 @@
+\section{Технический проект}
+
+\subsection{Архитектура программной системы}
+
+Разрабатываемая программно-информационная система построена по модульному принципу и включает клиентскую часть, серверную часть, ML-ядро, модуль обучения модели, модуль постобработки изображений, подсистему хранения данных и файловое хранилище.
+
+Клиентская часть реализована в виде веб-интерфейса и используется для ввода параметров генерации, просмотра результатов, анализа этапов обучения и истории генераций. Серверная часть реализована на основе FastAPI и отвечает за обработку HTTP-запросов, вызов сервисов генерации и работу с базой данных. ML-ядро реализует модель \textit{conditional WGAN-GP}, а модуль обучения обеспечивает отдельный сценарий обучения модели с сохранением checkpoint, preview и метрик.
+
+Общая архитектура представлена на рисунке~\ref{fig:architecture}.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.95\linewidth]{images/architecture.png}
+	\caption{Общая архитектура программной системы}
+	\label{fig:architecture}
+\end{figure}
+
+Архитектурное решение обеспечивает разделение прикладной логики, логики маршрутизации, ML-компонентов и подсистемы хранения данных. Это упрощает сопровождение, расширение и тестирование системы.
+
+\subsection{Обоснование выбора технологий}
+
+Выбор технологий для реализации системы определялся требованиями к быстрому прототипированию, поддержке машинного обучения, работе с реляционной базой данных и удобству серверной интеграции. 
+
+Основные технологии и причины их выбора представлены в таблице~\ref{tab:techstack}.
+
+\begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+	\caption{Обоснование выбора основных технологий\label{tab:techstack}}\\ \hline
+	\centrow Технология & \centrow Назначение в проекте & \centrow Обоснование выбора \\ \hline
+	\endfirsthead
+	\continuecaption{Продолжение таблицы \ref{tab:techstack}}
+	\centrow Технология & \centrow Назначение в проекте & \centrow Обоснование выбора \\ \hline
+	\finishhead
+	Python & Основной язык серверной части и ML-модулей & Обеспечивает развитую экосистему для веб-разработки, машинного обучения и работы с базами данных. \\ \hline
+	FastAPI & Реализация серверного API и маршрутизации & Предоставляет высокую скорость разработки, типизацию, поддержку асинхронности и автоматическую генерацию OpenAPI. \\ \hline
+	PyTorch & Реализация и обучение модели \textit{conditional WGAN-GP} & Обеспечивает гибкость при построении нейросетевых архитектур, поддержку GPU и удобное сохранение состояния модели. \\ \hline
+	PostgreSQL & Хранение метаданных обучения и истории генерации & Поддерживает реляционную модель данных, ограничения целостности и индексацию. \\ \hline
+	SQLAlchemy & ORM-слой доступа к данным & Позволяет связать программные сущности с реляционной схемой БД и упростить прикладную работу с данными. \\ \hline
+	Alembic & Управление миграциями БД & Обеспечивает версионирование структуры базы данных и контроль изменений схемы. \\ \hline
+	HTML/CSS/\newline JavaScript & Реализация клиентского интерфейса & Обеспечивают формирование веб-интерфейса с настройкой параметров и просмотром результатов. \\ \hline
+\end{xltabular}
+
+\subsection{Описание серверной части}
+
+Серверная часть реализована на основе FastAPI и выполняет следующие функции:
+\begin{itemize}
+	\item принимает и валидирует HTTP-запросы;
+	\item вызывает сервисы генерации изображений;
+	\item предоставляет доступ к истории генераций и этапам обучения;
+	\item взаимодействует с PostgreSQL через SQLAlchemy;
+	\item организует доступ к файловому хранилищу результатов генерации и preview.
+\end{itemize}
+
+Внутри серверной части выделяются:
+\begin{itemize}
+	\item модуль маршрутизации и HTTP-обработчиков;
+	\item сервис генерации изображений;
+	\item слой работы с базой данных;
+	\item слой схем валидации и сериализации;
+	\item служебные модули конфигурации и постобработки.
+\end{itemize}
+
+Такое разделение позволяет минимизировать связность между компонентами и отделить веб-уровень от вычислительной логики.
+
+\subsection{Описание API}
+
+API системы реализуется в стиле REST и предназначено для обмена данными между клиентской частью и сервером. Запросы выполняются в формате JSON, а ответы включают как сами результаты генерации, так и служебные данные о checkpoint, истории генераций и процессе обучения. 
+
+Основные маршруты API представлены в таблице~\ref{tab:api}.
+
+\begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{3.8cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+	\caption{Основные маршруты API\label{tab:api}}\\ \hline
+	\centrow Метод и маршрут & \centrow Назначение & \centrow Результат выполнения \\ \hline
+	\endfirsthead
+	\continuecaption{Продолжение таблицы \ref{tab:api}}
+	\centrow Метод и маршрут & \centrow Назначение & \centrow Результат выполнения \\ \hline
+	\finishhead
+		\texttt{GET /} & Получение стартовой страницы приложения & Возвращает основной интерфейс веб-приложения. \\ \hline
+		\texttt{POST /api/generate} & Запуск генерации изображения & Принимает параметры генерации и возвращает путь к изображению и сопутствующие сведения. \\ \hline
+		\texttt{GET /api/checkpoints} & Получение списка checkpoint'ов & Возвращает список доступных контрольных точек модели и их метрик. \\ \hline
+		\texttt{GET /api/checkpoints/}\newline\texttt{latest} & Получение последней контрольной точки & Возвращает информацию о последнем checkpoint. \\ \hline
+		\texttt{GET /api/checkpoints/}\newline\texttt{best} & Получение лучшей контрольной точки & Возвращает checkpoint с лучшим значением FID. \\ \hline
+		\texttt{GET /api/training-}\newline\texttt{stages} & Получение этапов обучения & Возвращает preview-изображения, эпохи и основные метрики обучения. \\ \hline
+		\texttt{GET /api/generations} & Получение истории генераций & Возвращает историю пользовательских генераций. \\ \hline
+		\texttt{GET /api/dataset-}\newline\texttt{status} & Получение статуса датасета & Возвращает количество изображений по категориям. \\ \hline
+		\texttt{GET /api/dashboard-}\newline\texttt{summary} & Получение сводных показателей & Возвращает количество генераций, checkpoint'ов, лучшую эпоху и лучший FID. \\ \hline
+		\texttt{GET /api/training-}\newline\texttt{artifacts} & Получение артефактов обучения & Возвращает ссылки на графики обучения и CSV-файл истории метрик. \\
+\end{xltabular}
+
+
+Параметры запросов проходят валидацию на уровне Pydantic-схем, что позволяет исключить передачу некорректных значений и повысить устойчивость работы серверной части.
+
+\subsection{Модуль маршрутизации и обработки HTTP-запросов}
+
+Модуль маршрутизации отвечает за сопоставление URL-маршрутов обработчикам, валидацию входных данных, вызов прикладных сервисов и формирование ответов клиенту. Также в зоне ответственности этого модуля находится возврат кодов состояния HTTP и обработка ошибок.
+
+В проекте маршруты сгруппированы по функциональным направлениям:
+\begin{itemize}
+	\item маршруты генерации изображения;
+	\item маршруты получения checkpoint'ов;
+	\item маршруты получения этапов обучения;
+	\item маршруты получения истории генераций;
+	\item маршруты получения справочных данных.
+\end{itemize}
+
+Последовательность взаимодействия компонентов при обработке основного пользовательского сценария представлена на рисунке~\ref{fig:generate}.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.95\linewidth]{images/generate.png}
+	\caption{Диаграмма последовательности обработки запроса \texttt{POST /api/generate}}
+	\label{fig:generate}
+\end{figure}
+
+Из диаграммы видно, что обработка пользовательского запроса включает валидацию параметров, вызов сервиса генерации, загрузку checkpoint, генерацию изображения, сохранение результата в файловом хранилище, запись метаданных в базу данных и формирование ответа клиенту.
+
+\subsection{Модуль генерации изображений (ML-ядро)}
+
+ML-ядро системы реализует архитектуру \textit{conditional WGAN-GP}. Генератор принимает на вход латентный вектор шума и embedding выбранного класса, после чего формирует изображение фиксированного размера. Критик получает на вход изображение и карту класса, формируемую из embedding метки, и вычисляет скалярную оценку.
+
+Ключевые особенности ML-ядра:
+\begin{itemize}
+	\item условная генерация по метке класса;
+	\item поддержка параметра \texttt{condition\_strength};
+	\item отсутствие слоя \texttt{Sigmoid} в архитектуре критика;
+	\item использование Wasserstein loss и gradient penalty;
+	\item поддержка EMA-весов генератора для preview и расчёта FID.
+\end{itemize}
+
+\subsubsection{Основные классы ML-ядра}
+
+Классы ML-ядра выделены как самостоятельные компоненты, поскольку каждый из них отвечает за отдельную часть алгоритма условной генерации. Генератор отвечает за формирование изображения, критик --- за оценку реалистичности и согласованности результата с заданным классом, а сервис генерации координирует загрузку checkpoint и запуск инференса. 
+
+Состав основных классов представлен в таблице~\ref{tab:ml-classes}.
+
+\begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{3.8cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+	\caption{Основные классы ML-ядра\label{tab:ml-classes}}\\ \hline
+	\centrow Класс & \centrow Назначение & \centrow Основные методы \\ \hline
+	\endfirsthead
+	\continuecaption{Продолжение таблицы \ref{tab:ml-classes}}
+	\centrow Класс & \centrow Назначение & \centrow Основные методы \\ \hline
+	\finishhead
+	\texttt{Conditional}\newline\texttt{Generator} & Генерация изображения по шуму и метке класса & \texttt{\_\_init\_\_()},\newline\texttt{forward()} \\ \hline
+	\texttt{Conditional}\newline\texttt{Critic} & Оценка реалистичности изображения с учётом класса & \texttt{\_\_init\_\_()},\newline\texttt{forward()} \\ \hline
+	\texttt{Generator}\newline\texttt{Service} & Координация генерации изображения и сохранения результата & \texttt{generate\_image()},\newline\texttt{\_load\_generator()},\newline\texttt{\_generate\_with\_model()} \\ \hline
+\end{xltabular}
+
+\subsubsection{Ключевые операции ML-ядра}
+
+На уровне технического проекта ML-ядро рассматривается как совокупность операций, обеспечивающих подготовку входных данных, выполнение инференса и оценку качества генерации. К основным операциям ML-ядра относятся:
+\begin{itemize}
+	\item формирование латентного вектора на основе seed и параметра \texttt{truncation\_psi};
+	\item получение embedding-представления выбранной категории;
+	\item генерация изображения с использованием обученного генератора;
+	\item оценка реалистичности изображения критиком в процессе обучения;
+	\item вычисление gradient penalty для стабилизации обучения;
+	\item расчёт метрики FID для оценки качества модели;
+	\item формирование preview-изображений для анализа промежуточных результатов.
+\end{itemize}
+
+На рисунке~\ref{fig:ml-core} представлена структурная схема ML-ядра программной системы.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.95\linewidth]{images/ml-core.png}
+	\caption{Структурная схема ML-ядра программной системы}
+	\label{fig:ml-core}
+\end{figure}
+
+\subsection{Модуль постобработки изображений}
+
+После генерации изображение проходит этап постобработки. Модуль постобработки предназначен для преобразования выходного тензора модели в формат, пригодный для сохранения и отображения пользователю. В текущей реализации модуль выполняет:
+\begin{itemize}
+	\item преобразование тензора в изображение;
+	\item нормализацию диапазона значений;
+	\item изменение насыщенности;
+	\item сохранение изображения на диск;
+	\item формирование preview-изображений.
+\end{itemize}
+
+Функции модуля постобработки представлены в таблице~\ref{tab:postprocess}.
+
+\begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{3.9cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+	\caption{Функции модуля постобработки\label{tab:postprocess}}\\ \hline
+	\centrow Функция & \centrow Назначение & \centrow Результат \\ \hline
+	\endfirsthead
+	\continuecaption{Продолжение таблицы \ref{tab:postprocess}}
+	\centrow Функция & \centrow Назначение & \centrow Результат \\ \hline
+	\finishhead
+	\texttt{tensor\_to\_pil\_}\newline\texttt{image()} & Преобразование тензора в изображение Pillow & Подготавливает изображение для сохранения и отображения. \\ \hline
+	\texttt{apply\_}\newline\texttt{saturation()} & Изменение насыщенности изображения & Возвращает обработанное изображение с изменённой насыщенностью. \\ \hline
+	\texttt{save\_tensor\_}\newline\texttt{image()} & Сохранение изображения или сетки изображений & Создаёт графический файл на диске. \\ \hline
+\end{xltabular}
+
+\subsection{Модуль обучения модели}
+
+Модуль обучения реализован как отдельный исполняемый сценарий и предназначен для запуска процесса обучения вне веб-интерфейса. Такой подход позволяет разделить режим обучения и режим эксплуатации системы.
+
+Модуль обучения выполняет следующие функции:
+\begin{itemize}
+	\item загрузка и подготовка датасета;
+	\item инициализация генератора и критика;
+	\item запуск цикла обучения WGAN-GP;
+	\item расчёт gradient penalty;
+	\item управление оптимизаторами и планировщиком скорости обучения;
+	\item обновление EMA-весов генератора;
+	\item периодический расчёт FID;
+	\item сохранение checkpoint и состояния обучения;
+	\item запись метрик обучения в базу данных и CSV-файл.
+\end{itemize}
+
+Текущая реализация включает:
+\begin{itemize}
+	\item resume-обучение с восстановлением состояния оптимизаторов;
+	\item восстановление состояния планировщика скорости обучения;
+	\item поддержку EMA;
+	\item расчёт времени эпохи и общего времени обучения;
+	\item FID-кэширование статистик реального датасета;
+	\item настройку частоты расчёта FID.
+\end{itemize}
+
+\subsubsection{Гиперпараметры обучения}
+
+Обучение модели conditional WGAN-GP выполняется с гиперпараметрами, приведёнными в таблице~\ref{tab:hyperparams}. Выбор значений основан на рекомендациях оригинальной статьи WGAN-GP, а также на экспериментальной настройке под задачу генерации пейзажей с использованием датасета Intel Image Classification.
+
+\begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{4cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+	\caption{Гиперпараметры обучения conditional WGAN-GP\label{tab:hyperparams}}\\ \hline
+	\centrow Гиперпараметр & \centrow Значение & \centrow Обоснование \\ \hline
+	\endfirsthead
+	\continuecaption{Продолжение таблицы \ref{tab:hyperparams}}
+	\centrow Гиперпараметр & \centrow Значение & \centrow Обоснование \\ \hline
+	\finishhead
+	\texttt{epochs} & задаётся при запуске & Количество эпох обучения выбирается экспериментально и может изменяться при продолжении обучения с сохранённого checkpoint. \\ \hline
+	\texttt{batch\_size} & 32 & Размер мини-батча по умолчанию, обеспечивающий баланс между стабильностью градиентов и доступной видеопамятью. \\ \hline
+	\texttt{n\_critic} & 3 & Количество шагов критика на один шаг генератора. \\ \hline
+	\texttt{lambda\_gp} & 15.0 & Коэффициент градиентного штрафа WGAN-GP. \\ \hline
+	\texttt{learning\_rate} & 0.0001 & Скорость обучения генератора и критика в текущей конфигурации. \\ \hline
+	\texttt{latent\_dim} & 100 & Размерность латентного вектора шума, подаваемого на вход генератора. \\ \hline
+	\texttt{image\_size} & 64 × 64 & Разрешение генерируемых изображений. Выбрано как компромисс между детализацией и вычислительной сложностью. \\ \hline
+	\texttt{fid\_every} & 3 & Периодичность расчёта метрики FID (каждые 3 эпохи) для снижения вычислительной нагрузки. \\ \hline
+	\texttt{fid\_real\_samples} & 10000 & Количество реальных изображений, используемых для расчёта FID. \\ \hline
+	\texttt{fid\_fake\_samples} & 10000 & Количество сгенерированных изображений, используемых для расчёта FID. \\ \hline
+	\texttt{seed} & 42 & Фиксированное начальное значение для воспроизводимости результатов обучения. \\ \hline
+	\texttt{critic\_lr\_multiplier} & 1.0 & Множитель скорости обучения критика относительно генератора. В текущей конфигурации используется одинаковая скорость обучения. \\ \hline
+\end{xltabular}
+
+Дополнительные параметры, такие как \texttt{resume-epoch}, позволяют продолжить обучение с сохранённой контрольной точки, а флаг \texttt{reset-optimizers} даёт возможность сбросить состояние оптимизаторов при изменении скорости обучения между запусками.
+
+\subsubsection{Алгоритм обучения модели}
+
+Алгоритм обучения реализует схему conditional WGAN-GP с поочерёдным обновлением критика и генератора, использованием EMA-весов генератора и периодическим вычислением метрики FID. Основные шаги алгоритма следующие:
+\begin{enumerate}
+	\item Загрузка датасета и формирование \texttt{DataLoader}.
+	\item Инициализация генератора, критика, оптимизаторов, планировщика скорости обучения и EMA.
+	\item Для каждого батча --- выполнение шага критика.
+	\item Через заданное число шагов критика --- выполнение шага генератора.
+	\item Обновление EMA-весов генератора.
+	\item Периодический расчёт FID.
+	\item Сохранение preview-изображений, checkpoint, состояния обучения и метрик в БД.
+	\item Повторение цикла до достижения заданного числа эпох.
+\end{enumerate}
+
+На рисунке~\ref{fig:training} представлена блок-схема алгоритма обучения модели.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.6\linewidth]{images/training.png}
+	\caption{Блок-схема алгоритма обучения модели}
+	\label{fig:training}
+\end{figure}
+
+\subsection{Подсистема хранения данных}
+
+Подсистема хранения данных предназначена для сохранения результатов обучения модели и истории пользовательских генераций. В проекте используется реляционная база данных PostgreSQL. Работа с данными выполняется через ORM-модели и миграции схемы.
+
+Основными сущностями подсистемы являются:
+\begin{itemize}
+	\item \texttt{training\_}\allowbreak\texttt{checkpoints};
+	\item \texttt{generation\_}\allowbreak\texttt{requests}.
+\end{itemize}
+
+Таблица \texttt{training\_}\allowbreak\texttt{checkpoints} содержит сведения о checkpoint модели, метриках обучения, времени эпох, параметрах обучения и признаке лучшей модели. Таблица \texttt{generation\_}\allowbreak\texttt{requests} хранит историю пользовательских запросов на генерацию и параметры, с которыми было получено изображение.
+
+\subsubsection{ER-модель базы данных}
+
+ER-модель используется для концептуального описания сущностей предметной области и связей между ними. В рассматриваемой системе одной записи \texttt{training\_}\allowbreak\texttt{checkpoints} может соответствовать множество записей \texttt{generation\_}\allowbreak\texttt{requests}, что отражает связь типа <<один ко многим>>.
+
+На рисунке~\ref{fig:er-db} представлена ER-модель базы данных.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.7\linewidth]{images/er.png}
+	\caption{ER-модель базы данных}
+	\label{fig:er-db}
+\end{figure}
+
+\subsubsection{Реляционная модель базы данных}
+
+Реляционная модель фиксирует логическую структуру таблиц PostgreSQL, их атрибуты, типы данных, первичные и внешние ключи, а также ограничения целостности. В проекте реляционная модель согласована с ORM-моделями и SQL-скриптом создания таблиц.
+
+На рисунке~\ref{fig:rel-db} представлена реляционная модель базы данных.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.95\linewidth]{images/rel.png}
+	\caption{Реляционная модель базы данных}
+	\label{fig:rel-db}
+\end{figure}
+
+\subsubsection{Описание структуры таблиц базы данных}
+
+Структура таблиц базы данных приведена в таблицах~\ref{tab:training-checkpoints} и~\ref{tab:generation-requests}.
+
+\begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{3.3cm}|>{\raggedright\arraybackslash}X|}
+	\caption{Структура таблицы \texttt{training\_checkpoints}\label{tab:training-checkpoints}}\\ \hline
+	\centrow Поле & \centrow Тип данных & \centrow Назначение \\ \hline
+	\endfirsthead
+	\continuecaption{Продолжение таблицы \ref{tab:training-checkpoints}}
+	\centrow Поле & \centrow Тип данных & \centrow Назначение \\ \hline
+	\finishhead
+	\texttt{id} & BIGSERIAL & Первичный ключ записи checkpoint. \\ \hline
+	\texttt{epoch} & INTEGER & Номер эпохи обучения. \\ \hline
+	\texttt{model\_}\newline\texttt{type} & VARCHAR(64) & Тип модели, использованной при обучении. \\ \hline
+	\texttt{image\_}\newline\texttt{size} & INTEGER & Размер изображения, поддерживаемый checkpoint. \\ \hline
+	\texttt{generator\_}\newline\texttt{path} & TEXT & Путь к файлу весов генератора. \\ \hline
+	\texttt{critic\_}\newline\texttt{path} & TEXT & Путь к файлу весов критика. \\ \hline
+	\texttt{preview\_}\newline\texttt{path} & TEXT & Путь к preview-изображению эпохи. \\ \hline
+	\texttt{loss\_g} & DOUBLE\newline PRECISION & Значение функции потерь генератора. \\ \hline
+	\texttt{loss\_}\newline\texttt{critic} & DOUBLE\newline PRECISION & Значение функции потерь критика. \\ \hline
+	\texttt{wasserstein\_}\newline\texttt{distance} & DOUBLE\newline PRECISION & Значение Wasserstein distance. \\ \hline
+	\texttt{gradient\_}\newline\texttt{penalty} & DOUBLE\newline PRECISION & Значение gradient penalty. \\ \hline
+	\texttt{real\_}\newline\texttt{score} & DOUBLE\newline PRECISION & Средняя оценка критика для real images. \\ \hline
+	\texttt{fake\_}\newline\texttt{score} & DOUBLE\newline PRECISION & Средняя оценка критика для fake images. \\ \hline
+	\texttt{fid\_}\newline\texttt{score} & DOUBLE\newline PRECISION & Значение метрики FID. \\ \hline
+		\texttt{fid\_real\_}\newline\texttt{samples} & INTEGER & Количество реальных изображений, использованных для расчёта FID. \\ \hline
+		\texttt{fid\_fake\_}\newline\texttt{samples} & INTEGER & Количество сгенерированных изображений, использованных для расчёта FID. \\ \hline
+	\texttt{n\_critic} & INTEGER & Количество шагов критика на один шаг генератора. \\ \hline
+	\texttt{lambda\_gp} & DOUBLE PRECISION & Коэффициент градиентного штрафа WGAN-GP. \\ \hline
+		\texttt{learning\_}\newline\texttt{rate} & DOUBLE\newline PRECISION & Скорость обучения модели. \\ \hline
+	\texttt{epoch\_time\_}\newline\texttt{sec} & DOUBLE\newline PRECISION & Время выполнения одной эпохи. \\ \hline
+	\texttt{total\_time\_}\newline\texttt{sec} & DOUBLE\newline PRECISION & Общее время обучения к моменту сохранения checkpoint. \\ \hline
+	\texttt{is\_}\newline\texttt{best} & BOOLEAN & Признак лучшего checkpoint. \\ \hline
+	\texttt{created\_}\newline\texttt{at} & TIMESTAMP & Дата и время создания записи. \\ \hline
+\end{xltabular}
+
+\begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{3.3cm}|>{\raggedright\arraybackslash}X|}
+	\caption{Структура таблицы \texttt{generation\_requests}\label{tab:generation-requests}}\\ \hline
+	\centrow Поле & \centrow Тип данных & \centrow Назначение \\ \hline
+	\endfirsthead
+	\continuecaption{Продолжение таблицы \ref{tab:generation-requests}}
+	\centrow Поле & \centrow Тип данных & \centrow Назначение \\ \hline
+	\finishhead
+	\texttt{id} & BIGSERIAL & Первичный ключ записи генерации. \\ \hline
+	\texttt{checkpoint\_}\newline\texttt{id} & BIGINT & Внешний ключ на таблицу checkpoint модели. \\ \hline
+	\texttt{category} & VARCHAR(50) & Категория генерируемого изображения. \\ \hline
+	\texttt{seed} & INTEGER & Seed генерации. \\ \hline
+	\texttt{condition\_}\newline\texttt{strength} & DOUBLE\newline PRECISION & Коэффициент интенсивности условия. \\ \hline
+	\texttt{truncation\_}\newline\texttt{psi} & DOUBLE\newline PRECISION & Параметр truncation. \\ \hline
+	\texttt{saturation} & DOUBLE\newline PRECISION & Параметр насыщенности изображения. \\ \hline
+	\texttt{output\_}\newline\texttt{path} & TEXT & Путь к сохранённому результату генерации. \\ \hline
+	\texttt{output\_}\newline\texttt{width} & INTEGER & Ширина результирующего изображения. \\ \hline
+	\texttt{output\_}\newline\texttt{height} & INTEGER & Высота результирующего изображения. \\ \hline
+	\texttt{status} & VARCHAR(20) & Статус выполнения генерации. \\ \hline
+	\texttt{generator\_}\newline\texttt{mode} & VARCHAR(32) & Режим генерации: через checkpoint или fallback. \\ \hline
+	\texttt{created\_}\newline\texttt{at} & TIMESTAMP & Дата и время формирования записи. \\ \hline
+\end{xltabular}
